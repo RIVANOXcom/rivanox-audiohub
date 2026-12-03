@@ -258,6 +258,11 @@ class RootfsAuditTests(unittest.TestCase):
             '"persisted": False',
             '"operator_observations": observations',
             'MAX_INPUT_ATTEMPTS = 3',
+            'BLUETOOTH_SCHEMA = "rivanox-audiohub-bluetooth-reconnect-observation/1"',
+            'def observe_bluetooth(*, read_status, ask=input):',
+            '"audible_playback_verified": False',
+            '"dual_a2dp_verified": False',
+            '"read_only": True',
             'def _consistent_read_only_preflight(report):',
             'type(report.get("schema_version")) is not int',
             'report.get("assessment") == "topology_only_not_hardware_acceptance"',
@@ -982,6 +987,17 @@ class RootfsAuditTests(unittest.TestCase):
             root = self.root(tmp)
             source = root / "opt/audiohub/src/audiohub/manual_acceptance.py"
             source.write_text(source.read_text() + "\\nimport socket\\n")
+            self.assertFalse(audit.inspect(root)[
+                "manual_hardware_observation_not_auto_approval"
+            ])
+
+    def test_manual_bluetooth_observation_cannot_claim_dual_a2dp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.root(tmp)
+            source = root / "opt/audiohub/src/audiohub/manual_acceptance.py"
+            source.write_text(source.read_text().replace(
+                '"dual_a2dp_verified": False', '"dual_a2dp_verified": True'
+            ))
             self.assertFalse(audit.inspect(root)[
                 "manual_hardware_observation_not_auto_approval"
             ])

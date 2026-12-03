@@ -32,6 +32,21 @@ INCOMPLETE = {"topology_preflight": "incomplete", "release_ready": False}
 
 
 class OfflineHardwareAcceptanceTests(unittest.TestCase):
+    @staticmethod
+    def bluetooth_snapshot(sources, routes, **updates):
+        value = {
+            "runtime_status": "recent",
+            "usb_audio_route_ready": True,
+            "source_route_policy_valid": True,
+            "virtual_audio_channels": 3,
+            "bluetooth_audio_sources": sources,
+            "active_audio_routes": routes,
+            "route_start_failures": 1,
+            "output_switch_failures": 0,
+        }
+        value.update(updates)
+        return value
+
     def test_all_real_operator_yes_answers_are_still_unverified(self):
         asked = []
         result = manual.observe(READY, ask=lambda prompt: (asked.append(prompt), "yes")[1])
@@ -231,6 +246,136 @@ class OfflineHardwareAcceptanceTests(unittest.TestCase):
         self.assertNotIn("write_text(", source)
         self.assertNotIn("open(", source)
         self.assertNotIn("subprocess.", source)
+
+    def test_bluetooth_reconnect_sequence_is_observed_but_never_certified(self):
+        snapshots = iter((
+            self.bluetooth_snapshot(1, 1, route_start_failures=2),
+            self.bluetooth_snapshot(0, 0, route_start_failures=2),
+            self.bluetooth_snapshot(1, 1, route_start_failures=2),
+            self.bluetooth_snapshot(2, 2, route_start_failures=3),
+        ))
+        answers = iter(("capture", "yes") * len(manual.BLUETOOTH_PHASES))
+        result = manual.observe_bluetooth(
+            read_status=lambda: next(snapshots), ask=lambda _: next(answers)
+        )
+        self.assertTrue(result["all_software_conditions_observed"])
+        self.assertTrue(result["all_operator_sound_observations_observed"])
+        self.assertEqual(result["route_start_failure_counter_delta"], 1)
+        self.assertEqual(result["output_switch_failure_counter_delta"], 0)
+        self.assertFalse(result["audible_playback_verified"])
+        self.assertFalse(result["dual_a2dp_verified"])
+        self.assertFalse(result["hardware_accepted"])
+        self.assertFalse(result["owner_authenticated"])
+        self.assertEqual(result["wifi_owner_security"], "unverified")
+        self.assertFalse(result["legal_redistribution_approved"])
+        self.assertFalse(result["model_c_license_effective"])
+        self.assertFalse(result["release_ready"])
+        self.assertFalse(result["persisted"])
+        self.assertTrue(result["read_only"])
+
+    def test_bluetooth_disconnect_and_dual_counts_must_match_exactly(self):
+        phases = {}
+        for name, sources, routes in (
+            ("primary_connected", 1, 1),
+            ("primary_disconnected", 1, 0),
+            ("primary_reconnected", 1, 1),
+            ("dual_connected", 2, 1),
+        ):
+            phases[name] = manual._bluetooth_phase_result(
+                name, self.bluetooth_snapshot(sources, routes), "observed"
+            )
+        result = manual.build_bluetooth_observation(phases)
+        self.assertFalse(result["all_software_conditions_observed"])
+        self.assertFalse(phases["primary_disconnected"]["software_condition_observed"])
+        self.assertFalse(phases["dual_connected"]["software_condition_observed"])
+        self.assertFalse(result["dual_a2dp_verified"])
+
+    def test_bluetooth_stale_or_malformed_status_fails_closed_without_identifiers(self):
+        bad = self.bluetooth_snapshot(1, 1)
+        bad.update({
+            "bluetooth_audio_sources": True,
+            "address": "AA:BB:CC:DD:EE:FF",
+            "owner": "PRIVATE-OWNER",
+        })
+        records = iter((bad, None, {"runtime_status": "stale"}, {"secret": "TOKEN"}))
+        answers = iter(("capture", "yes") * len(manual.BLUETOOTH_PHASES))
+        report = manual.observe_bluetooth(
+            read_status=lambda: next(records), ask=lambda _: next(answers)
+        )
+        rendered = json.dumps(report)
+        self.assertFalse(report["all_software_conditions_observed"])
+        self.assertNotIn("AA:BB", rendered)
+        self.assertNotIn("PRIVATE-OWNER", rendered)
+        self.assertNotIn("TOKEN", rendered)
+        for phase in report["phases"].values():
+            self.assertEqual(phase["runtime"]["runtime_status"],
+                             "unavailable_or_stale")
+
+    def test_bluetooth_skip_and_stop_never_read_or_claim_results(self):
+        reader = mock.Mock(side_effect=AssertionError("read skipped phase"))
+        answers = iter(("skip", "stop"))
+        report = manual.observe_bluetooth(
+            read_status=reader, ask=lambda _: next(answers)
+        )
+        reader.assert_not_called()
+        self.assertEqual(report["session_outcome"], "stopped")
+        self.assertFalse(report["all_software_conditions_observed"])
+        self.assertFalse(report["all_operator_sound_observations_observed"])
+        self.assertIsNone(report["route_start_failure_counter_delta"])
+        for phase in report["phases"].values():
+            self.assertEqual(phase["capture"], "not_tested")
+            self.assertEqual(phase["operator_sound_observation"], "not_tested")
+
+    def test_bluetooth_free_text_is_discarded_after_bounded_attempts(self):
+        calls = 0
+
+        def unsafe(_prompt):
+            nonlocal calls
+            calls += 1
+            return "OWNER-PASSWORD AA:BB:CC:DD:EE:FF"
+
+        reader = mock.Mock(side_effect=AssertionError("invalid action captured"))
+        report = manual.observe_bluetooth(read_status=reader, ask=unsafe)
+        self.assertEqual(calls, len(manual.BLUETOOTH_PHASES) * manual.MAX_INPUT_ATTEMPTS)
+        reader.assert_not_called()
+        rendered = json.dumps(report)
+        self.assertNotIn("OWNER-PASSWORD", rendered)
+        self.assertNotIn("AA:BB", rendered)
+
+    def test_bluetooth_counter_reset_is_unknown_not_negative(self):
+        phases = {}
+        for index, (name, _, _) in enumerate(manual.BLUETOOTH_PHASES):
+            sources, routes = manual._BLUETOOTH_EXPECTED_COUNTS[name]
+            failures = 7 if index == 0 else 1
+            phases[name] = manual._bluetooth_phase_result(
+                name,
+                self.bluetooth_snapshot(
+                    sources, routes, route_start_failures=failures
+                ),
+                "observed",
+            )
+        result = manual.build_bluetooth_observation(phases)
+        self.assertIsNone(result["route_start_failure_counter_delta"])
+
+    def test_bluetooth_cli_mode_and_unknown_mode_are_bounded(self):
+        snapshots = iter((
+            self.bluetooth_snapshot(1, 1), self.bluetooth_snapshot(0, 0),
+            self.bluetooth_snapshot(1, 1), self.bluetooth_snapshot(2, 2),
+        ))
+        answers = iter(("capture", "skip") * len(manual.BLUETOOTH_PHASES))
+        emitted = []
+        code = manual.cli(
+            ["--bluetooth-reconnect"], read_status=lambda: next(snapshots),
+            ask=lambda _: next(answers), output=emitted.append,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(emitted[0])["schema"], manual.BLUETOOTH_SCHEMA)
+        self.assertFalse(json.loads(emitted[0])["hardware_accepted"])
+        emitted.clear()
+        self.assertEqual(manual.cli(["--unknown"], output=emitted.append), 2)
+        self.assertEqual(emitted, [
+            "Usage: python3 -m audiohub.manual_acceptance [--bluetooth-reconnect]"
+        ])
 
 
 if __name__ == "__main__":

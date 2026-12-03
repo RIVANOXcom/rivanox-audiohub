@@ -307,6 +307,11 @@ def inspect(root: Path) -> dict[str, bool]:
                 '"persisted": False',
                 '"operator_observations": observations',
                 'MAX_INPUT_ATTEMPTS = 3',
+                'BLUETOOTH_SCHEMA = "rivanox-audiohub-bluetooth-reconnect-observation/1"',
+                'def observe_bluetooth(*, read_status, ask=input):',
+                '"audible_playback_verified": False',
+                '"dual_a2dp_verified": False',
+                '"read_only": True',
             )
         ) and 'import socket' not in manual and 'write_text(' not in manual
     except OSError:
