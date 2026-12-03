@@ -259,10 +259,18 @@ class RootfsAuditTests(unittest.TestCase):
             '"operator_observations": observations',
             'MAX_INPUT_ATTEMPTS = 3',
             'BLUETOOTH_SCHEMA = "rivanox-audiohub-bluetooth-reconnect-observation/1"',
-            'def observe_bluetooth(*, read_status, ask=input):',
+            'def build_bluetooth_observation(phases, *, stopped_early=False):',
+            '"read_only": True',
+            '"persisted": False',
+            '"owner_authenticated": False',
+            '"wifi_owner_security": "unverified"',
+            '"legal_redistribution_approved": False',
+            '"model_c_license_effective": False',
             '"audible_playback_verified": False',
             '"dual_a2dp_verified": False',
-            '"read_only": True',
+            '"hardware_accepted": False',
+            '"release_ready": False',
+            'def observe_bluetooth(*, read_status, ask=input):',
             'def _consistent_read_only_preflight(report):',
             'type(report.get("schema_version")) is not int',
             'report.get("assessment") == "topology_only_not_hardware_acceptance"',
@@ -991,16 +999,42 @@ class RootfsAuditTests(unittest.TestCase):
                 "manual_hardware_observation_not_auto_approval"
             ])
 
-    def test_manual_bluetooth_observation_cannot_claim_dual_a2dp(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = self.root(tmp)
-            source = root / "opt/audiohub/src/audiohub/manual_acceptance.py"
-            source.write_text(source.read_text().replace(
-                '"dual_a2dp_verified": False', '"dual_a2dp_verified": True'
-            ))
-            self.assertFalse(audit.inspect(root)[
-                "manual_hardware_observation_not_auto_approval"
-            ])
+    def test_manual_bluetooth_builder_cannot_change_nonapproval_flags(self):
+        replacements = (
+            ('"read_only": True', '"read_only": False'),
+            ('"persisted": False', '"persisted": True'),
+            ('"owner_authenticated": False', '"owner_authenticated": True'),
+            ('"wifi_owner_security": "unverified"',
+             '"wifi_owner_security": "verified"'),
+            ('"legal_redistribution_approved": False',
+             '"legal_redistribution_approved": True'),
+            ('"model_c_license_effective": False',
+             '"model_c_license_effective": True'),
+            ('"audible_playback_verified": False',
+             '"audible_playback_verified": True'),
+            ('"dual_a2dp_verified": False', '"dual_a2dp_verified": True'),
+            ('"hardware_accepted": False', '"hardware_accepted": True'),
+            ('"release_ready": False', '"release_ready": True'),
+        )
+        build_marker = (
+            "def build_bluetooth_observation(phases, *, stopped_early=False):"
+        )
+        observe_marker = "def observe_bluetooth(*, read_status, ask=input):"
+        for safe, unsafe in replacements:
+            with self.subTest(field=safe):
+                with tempfile.TemporaryDirectory() as tmp:
+                    root = self.root(tmp)
+                    source = root / "opt/audiohub/src/audiohub/manual_acceptance.py"
+                    before, remainder = source.read_text().split(build_marker, 1)
+                    builder, after = remainder.split(observe_marker, 1)
+                    self.assertIn(safe, builder)
+                    builder = builder.replace(safe, unsafe, 1)
+                    source.write_text(
+                        before + build_marker + builder + observe_marker + after
+                    )
+                    self.assertFalse(audit.inspect(root)[
+                        "manual_hardware_observation_not_auto_approval"
+                    ])
 
     def test_verified_manual_observation_guard_present(self):
         with tempfile.TemporaryDirectory() as tmp:

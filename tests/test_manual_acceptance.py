@@ -252,15 +252,17 @@ class OfflineHardwareAcceptanceTests(unittest.TestCase):
             self.bluetooth_snapshot(1, 1, route_start_failures=2),
             self.bluetooth_snapshot(0, 0, route_start_failures=2),
             self.bluetooth_snapshot(1, 1, route_start_failures=2),
-            self.bluetooth_snapshot(2, 2, route_start_failures=3),
+            self.bluetooth_snapshot(2, 2, route_start_failures=2),
         ))
         answers = iter(("capture", "yes") * len(manual.BLUETOOTH_PHASES))
         result = manual.observe_bluetooth(
             read_status=lambda: next(snapshots), ask=lambda _: next(answers)
         )
+        self.assertTrue(result["all_phase_count_conditions_observed"])
+        self.assertTrue(result["failure_counters_unchanged"])
         self.assertTrue(result["all_software_conditions_observed"])
         self.assertTrue(result["all_operator_sound_observations_observed"])
-        self.assertEqual(result["route_start_failure_counter_delta"], 1)
+        self.assertEqual(result["route_start_failure_counter_delta"], 0)
         self.assertEqual(result["output_switch_failure_counter_delta"], 0)
         self.assertFalse(result["audible_playback_verified"])
         self.assertFalse(result["dual_a2dp_verified"])
@@ -272,6 +274,25 @@ class OfflineHardwareAcceptanceTests(unittest.TestCase):
         self.assertFalse(result["release_ready"])
         self.assertFalse(result["persisted"])
         self.assertTrue(result["read_only"])
+
+    def test_bluetooth_new_failure_prevents_positive_software_summary(self):
+        phases = {}
+        for index, (name, _, _) in enumerate(manual.BLUETOOTH_PHASES):
+            sources, routes = manual._BLUETOOTH_EXPECTED_COUNTS[name]
+            phases[name] = manual._bluetooth_phase_result(
+                name,
+                self.bluetooth_snapshot(
+                    sources, routes, route_start_failures=2 + (index == 3)
+                ),
+                "observed",
+            )
+        result = manual.build_bluetooth_observation(phases)
+        self.assertTrue(result["all_phase_count_conditions_observed"])
+        self.assertFalse(result["failure_counters_unchanged"])
+        self.assertFalse(result["all_software_conditions_observed"])
+        self.assertEqual(result["route_start_failure_counter_delta"], 1)
+        self.assertEqual(result["output_switch_failure_counter_delta"], 0)
+        self.assertFalse(result["hardware_accepted"])
 
     def test_bluetooth_disconnect_and_dual_counts_must_match_exactly(self):
         phases = {}
@@ -356,6 +377,8 @@ class OfflineHardwareAcceptanceTests(unittest.TestCase):
             )
         result = manual.build_bluetooth_observation(phases)
         self.assertIsNone(result["route_start_failure_counter_delta"])
+        self.assertFalse(result["failure_counters_unchanged"])
+        self.assertFalse(result["all_software_conditions_observed"])
 
     def test_bluetooth_cli_mode_and_unknown_mode_are_bounded(self):
         snapshots = iter((

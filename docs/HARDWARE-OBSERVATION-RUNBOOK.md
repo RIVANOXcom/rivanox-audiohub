@@ -49,9 +49,11 @@ physically heard. The disconnect question asks whether sound stopped; the
 reconnect and dual-source questions ask whether expected sound was audible.
 Those fixed observations remain separate from software counts. Exact expected
 counts are one source/route, zero, one again, and finally two; stale or malformed
-status cannot satisfy a phase. A positive count transition still cannot prove
-PCM delivery, Bluetooth trust, correct source identity, low latency or audible
-output.
+status cannot satisfy a phase. The combined software-condition field also stays
+false when either failure counter increases, resets or cannot be compared; the
+separate phase-count field remains available for diagnosis. A positive count
+transition still cannot prove PCM delivery, Bluetooth trust, correct source
+identity, low latency or audible output.
 
 The command only prints privacy-bounded JSON to the local console. It does not
 write a file, pair/trust/disconnect a device, start playback, change routing,

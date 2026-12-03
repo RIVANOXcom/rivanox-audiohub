@@ -191,24 +191,30 @@ def build_bluetooth_observation(phases, *, stopped_early=False):
                     skipped=phase["capture"] == "not_tested",
                 )):
             raise ValueError("Invalid Bluetooth observation phase")
+    phase_conditions = all(
+        phases[name]["software_condition_observed"] for name in expected_names
+    )
+    route_failure_delta = _counter_delta(phases, "route_start_failures")
+    output_failure_delta = _counter_delta(phases, "output_switch_failures")
+    failure_counters_unchanged = (
+        route_failure_delta == 0 and output_failure_delta == 0
+    )
     return {
         "schema": BLUETOOTH_SCHEMA,
         "classification": "UNVERIFIED_ALPHA_OPERATOR_OBSERVATION_ONLY",
         "session_outcome": "stopped" if stopped_early else "completed",
         "phases": phases,
-        "all_software_conditions_observed": all(
-            phases[name]["software_condition_observed"] for name in expected_names
+        "all_phase_count_conditions_observed": phase_conditions,
+        "failure_counters_unchanged": failure_counters_unchanged,
+        "all_software_conditions_observed": (
+            phase_conditions and failure_counters_unchanged
         ),
         "all_operator_sound_observations_observed": all(
             phases[name]["operator_sound_observation"] == "observed"
             for name in expected_names
         ),
-        "route_start_failure_counter_delta": _counter_delta(
-            phases, "route_start_failures"
-        ),
-        "output_switch_failure_counter_delta": _counter_delta(
-            phases, "output_switch_failures"
-        ),
+        "route_start_failure_counter_delta": route_failure_delta,
+        "output_switch_failure_counter_delta": output_failure_delta,
         "read_only": True,
         "persisted": False,
         "owner_authenticated": False,

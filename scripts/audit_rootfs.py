@@ -296,6 +296,9 @@ def inspect(root: Path) -> dict[str, bool]:
     # stable-image approval from detected topology or typed responses.
     try:
         manual = (source / "manual_acceptance.py").read_text()
+        bluetooth_start = manual.index("def build_bluetooth_observation(")
+        bluetooth_end = manual.index("def observe_bluetooth(", bluetooth_start)
+        bluetooth_builder = manual[bluetooth_start:bluetooth_end]
         checks["manual_hardware_observation_not_auto_approval"] = all(
             token in manual for token in (
                 'from .hardware_preflight import probe',
@@ -309,12 +312,22 @@ def inspect(root: Path) -> dict[str, bool]:
                 'MAX_INPUT_ATTEMPTS = 3',
                 'BLUETOOTH_SCHEMA = "rivanox-audiohub-bluetooth-reconnect-observation/1"',
                 'def observe_bluetooth(*, read_status, ask=input):',
+            )
+        ) and all(
+            token in bluetooth_builder for token in (
+                '"read_only": True',
+                '"persisted": False',
+                '"owner_authenticated": False',
+                '"wifi_owner_security": "unverified"',
+                '"legal_redistribution_approved": False',
+                '"model_c_license_effective": False',
                 '"audible_playback_verified": False',
                 '"dual_a2dp_verified": False',
-                '"read_only": True',
+                '"hardware_accepted": False',
+                '"release_ready": False',
             )
         ) and 'import socket' not in manual and 'write_text(' not in manual
-    except OSError:
+    except (OSError, ValueError):
         checks["manual_hardware_observation_not_auto_approval"] = False
     # A naked ready flag is insufficient to prompt an operator about
     # audible Pi4 hardware; demand coherent non-approving PipeWire results.
