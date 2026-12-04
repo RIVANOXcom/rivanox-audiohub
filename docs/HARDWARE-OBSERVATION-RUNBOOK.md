@@ -24,6 +24,86 @@ sudo -u audiohub env XDG_RUNTIME_DIR="/run/user/$(id -u audiohub)" PYTHONPATH=/o
 
 This tool **never starts playback**, changes volume, pairs a Bluetooth device, opens a network socket or writes a report. The person at the bench must independently operate each applicable audio source and confirm what they physically heard. Answers: `yes`, `no`, or `skip`. Invalid strings are discarded, not stored. The tool prints fixed, privacy-bounded JSON to the local console. If topology is incomplete, it asks no audio questions and exits with code 2.
 
+## Guided Bluetooth disconnect, reconnect and dual-source observation
+
+The same installed module now has a separate read-only observation mode for
+the still-open Bluetooth recovery and dual-A2DP hardware gates:
+
+```bash
+sudo -u audiohub env XDG_RUNTIME_DIR="/run/user/$(id -u audiohub)" PYTHONPATH=/opt/audiohub/src /usr/bin/python3 -m audiohub.manual_acceptance --bluetooth-reconnect
+```
+
+It guides four explicit phases: one already authorized sender connected,
+that sender disconnected, the same sender reconnected, and (only when the
+operator has separately approved the experiment) two authorized senders
+connected together. At each phase, `capture` reads only the existing private
+AudioHub runtime status and retains bounded aggregate facts: status freshness,
+USB-route readiness, route-policy validity, virtual-channel count, Bluetooth
+source count, active route count and two failure counters. It never reads or
+prints a Bluetooth address, device name, owner identity, audio payload or raw
+PipeWire graph. `skip` leaves one phase untested; `stop` leaves that and all
+remaining phases untested. Free-form input is discarded after three attempts.
+
+After a capture the operator may answer `yes`, `no` or `skip` about what was
+physically heard. The disconnect question asks whether sound stopped; the
+reconnect and dual-source questions ask whether expected sound was audible.
+Those fixed observations remain separate from software counts. Exact expected
+counts are one source/route, zero, one again, and finally two; stale or malformed
+status cannot satisfy a phase. The combined software-condition field also stays
+false when either failure counter increases, resets or cannot be compared; the
+separate phase-count field remains available for diagnosis. A positive count
+transition still cannot prove PCM delivery, Bluetooth trust, correct source
+identity, low latency or audible output.
+
+The command only prints privacy-bounded JSON to the local console. It does not
+write a file, pair/trust/disconnect a device, start playback, change routing,
+restart PipeWire, open a socket or alter permissions. Even when every software
+condition and every human answer is affirmative, the report permanently sets
+`audible_playback_verified=false`, `dual_a2dp_verified=false`,
+`hardware_accepted=false`, `owner_authenticated=false` and
+`release_ready=false`. Exit code 0 means only that the observation report was
+produced. Independent reviewed Pi4/Edifier evidence, 2-Bluetooth-plus-LAN
+testing, owner security, endurance and release approval remain mandatory.
+
+The version-2 Bluetooth report also contains one fixed `image_identity`
+object. When the installed root-owned build identity is readable, it carries
+only the lowercase 40-character source SHA, pi-gen SHA and native CI run ID;
+otherwise its status is `unavailable`. These values bind the observation to
+the image metadata it read, but the console output is unsigned and mutable.
+They do not authenticate the SD card, report, operator or physical result.
+
+## Strict offline review of a copied Bluetooth observation
+
+If the final JSON object was separately copied from the console into a new
+private file, review that copy on the Pi or another trusted POSIX checkout.
+Do not redirect the interactive command's stdout directly: its prompts would
+contaminate the JSON. Keep the report owner-controlled, not group/world
+writable and below 8 KiB; the reviewer refuses relative paths, symlink path
+components, hardlinks, special files and changing files. Windows and other
+non-POSIX imports fail closed rather than weakening those checks.
+
+Use the source SHA from the independently SHA256-verified artifact manifest,
+not a value copied from the observation itself:
+
+```bash
+sudo -u audiohub env PYTHONPATH=/opt/audiohub/src /usr/bin/python3 -m audiohub.manual_acceptance --review-bluetooth-report /absolute/private/bluetooth-observation.json --expected-source-sha 0123456789abcdef0123456789abcdef01234567
+```
+
+The reader accepts only bounded ASCII JSON with unique keys, integer-only
+schema values, exact phase/runtime key sets and the current version-2 schema.
+It reconstructs all four phases and recomputes counts, counter deltas and
+summary flags. Extra fields, identifiers, inconsistent derived values,
+non-finite/floating-point numbers and a wrong or unavailable expected source
+SHA are rejected. Its output is a fixed compact summary without phase data,
+addresses, device names or arbitrary input.
+
+Exit code 0 means only that the copied report is canonical and, when supplied,
+its embedded source SHA equals the independently chosen expected SHA. The
+summary permanently states that the report and image identity are
+unauthenticated and that audible playback, dual A2DP, hardware acceptance and
+release readiness are false. Exit code 2 means invalid/unsafe input or a source
+mismatch; neither exit code replaces independent human review.
+
 ## PipeWire node recreation: supervisor reconnection handling (source code alpha)
 
 When a known, authorized Bluetooth sender disconnects and reconnects

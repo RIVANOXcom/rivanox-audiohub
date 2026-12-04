@@ -331,6 +331,27 @@ after shutdown without a connected screen or network. These records do
 not authenticate the owner, configure Wi-Fi, or verify Bluetooth audio.
 See [read-only Pi4 pairing guide](PI4-BLUETOOTH-FIRST-USE.md).
 
+## Guided Bluetooth recovery observation (still unverified)
+
+The Pi-local manual acceptance module now offers
+`--bluetooth-reconnect`. It captures four privacy-bounded operator phases:
+one authorized sender, disconnect, reconnect, and an optional two-sender
+experiment. Only fresh aggregate runtime counts and fixed yes/no/skip hearing
+notes are retained; device identities, addresses and free text are excluded.
+The command never pairs devices, changes routes, starts sound, writes files or
+opens a network socket. Matching counts and affirmative human notes remain an
+unverified observation: audible playback, dual A2DP, hardware acceptance and
+release readiness are always false until independent physical review.
+
+Version 2 now attaches only the installed image's fixed source SHA, pi-gen SHA
+and CI run ID (or `unavailable`). A separate POSIX-only
+`--review-bluetooth-report ABSOLUTE_PATH [--expected-source-sha SHA40]` mode
+strictly reads an owner-controlled regular file of at most 8 KiB, rejects
+links, duplicate/extra JSON members and inconsistent phases, and recomputes a
+compact aggregate summary without returning phase data or identifiers. Exit 0
+means canonical input and, when requested, an exact source-SHA match—not an
+authenticated report, audible result, hardware pass or release approval.
+
 ## New no-network first-boot report viewer
 
 An independent five-language offline HTML viewer allows the operator

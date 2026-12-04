@@ -109,6 +109,16 @@ or a synthetic browser report. Reboot/reconnection, two simultaneous
 Bluetooth sources, a third LAN source, independent EQ, USB hotplug and
 24-hour endurance are *separate physical tests* requiring explicit
 permission. See [three-source test protocol](THREE-SOURCE-LAB-ACCEPTANCE.md).
+
+For an explicitly authorized Bluetooth reconnect/two-sender bench, the local
+manual observer emits a version-2 console JSON containing fixed image
+source/pi-gen/run metadata or `unavailable`. A separately copied private file
+can be checked on POSIX with `--review-bluetooth-report ABSOLUTE_PATH
+--expected-source-sha SHA40`, using the expected SHA from the independently
+verified ZIP manifest. The bounded reviewer recomputes only structural and
+aggregate facts; the copied report and embedded identity stay unsigned and
+unauthenticated. Exit 0 is not a Bluetooth, audible-hardware or release PASS.
+
 ## Blank bench evidence form (not yet executed)
 
 Every result starts as **NOT TESTED**. An operator must explicitly observe
