@@ -248,7 +248,7 @@ class RootfsAuditTests(unittest.TestCase):
             '"input-node-id"',
             '"release_ready": False',
         )))
-        make("opt/audiohub/src/audiohub/manual_acceptance.py", "\\n".join((
+        make("opt/audiohub/src/audiohub/manual_acceptance.py", "\n".join((
             'from .hardware_preflight import probe',
             '"hardware_accepted": False',
             '"ownership_authenticated": False',
@@ -258,8 +258,16 @@ class RootfsAuditTests(unittest.TestCase):
             '"persisted": False',
             '"operator_observations": observations',
             'MAX_INPUT_ATTEMPTS = 3',
-            'BLUETOOTH_SCHEMA = "rivanox-audiohub-bluetooth-reconnect-observation/1"',
-            'def build_bluetooth_observation(phases, *, stopped_early=False):',
+            'BLUETOOTH_SCHEMA = "rivanox-audiohub-bluetooth-reconnect-observation/2"',
+            'BLUETOOTH_REVIEW_SCHEMA = "rivanox-audiohub-bluetooth-reconnect-review/1"',
+            'MAX_BLUETOOTH_REPORT_BYTES = 8 * 1024',
+            'MAX_BLUETOOTH_JSON_DEPTH = 8',
+            'MAX_BLUETOOTH_JSON_VALUES = 256',
+            'def _strict_json_equal(left, right):',
+            'type(left) is not type(right)',
+            'def build_bluetooth_observation(phases, *, stopped_early=False,\n'
+            '                                image_identity=None):',
+            'not _strict_json_equal(phase, _bluetooth_phase_result(',
             '"read_only": True',
             '"persisted": False',
             '"owner_authenticated": False',
@@ -270,7 +278,45 @@ class RootfsAuditTests(unittest.TestCase):
             '"dual_a2dp_verified": False',
             '"hardware_accepted": False',
             '"release_ready": False',
-            'def observe_bluetooth(*, read_status, ask=input):',
+            'def observe_bluetooth(*, read_status, read_identity=None, ask=input):',
+            'def _unique_bluetooth_json_object(pairs):',
+            'if key in result:',
+            'object_pairs_hook=_unique_bluetooth_json_object',
+            'parse_constant=_reject_bluetooth_json_number',
+            'parse_float=_reject_bluetooth_json_number',
+            'raw.decode("ascii")',
+            'if os.name != "posix" or not hasattr(os, "geteuid"):',
+            'path.anchor != "/"',
+            '".." in path.parts',
+            'os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC',
+            'os.open(component, directory_flags, dir_fd=dirfd)',
+            'os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC',
+            'not stat.S_ISREG(before.st_mode)',
+            'before.st_nlink != 1',
+            'before.st_uid != os.geteuid()',
+            'stat.S_IMODE(before.st_mode) & 0o022',
+            'os.stat(path.name, dir_fd=dirfd, follow_symlinks=False)',
+            '_file_identity(before) != _file_identity(after)',
+            '_file_identity(before) != _file_identity(entry)',
+            'len(raw) != before.st_size',
+            'def _bluetooth_review_summary(report=None, *, expected_source_sha=None):',
+            'source_sha == expected_source_sha',
+            '"canonical_report_valid": valid',
+            '"report_authenticated": False',
+            '"image_identity_authenticated": False',
+            '"owner_authenticated": False',
+            '"wifi_owner_security": "unverified"',
+            '"legal_redistribution_approved": False',
+            '"model_c_license_effective": False',
+            '"review_required": True',
+            '"audible_playback_verified": False',
+            '"dual_a2dp_verified": False',
+            '"hardware_accepted": False',
+            '"release_ready": False',
+            'def review_bluetooth_observation(report, *, expected_source_sha=None):',
+            'rebuilt = build_bluetooth_observation(',
+            'if not _strict_json_equal(report, rebuilt):',
+            'def review_bluetooth_main(path, *, expected_source_sha=None, output=print):',
             'def _consistent_read_only_preflight(report):',
             'type(report.get("schema_version")) is not int',
             'report.get("assessment") == "topology_only_not_hardware_acceptance"',
@@ -1016,10 +1062,8 @@ class RootfsAuditTests(unittest.TestCase):
             ('"hardware_accepted": False', '"hardware_accepted": True'),
             ('"release_ready": False', '"release_ready": True'),
         )
-        build_marker = (
-            "def build_bluetooth_observation(phases, *, stopped_early=False):"
-        )
-        observe_marker = "def observe_bluetooth(*, read_status, ask=input):"
+        build_marker = "def build_bluetooth_observation("
+        observe_marker = "def observe_bluetooth("
         for safe, unsafe in replacements:
             with self.subTest(field=safe):
                 with tempfile.TemporaryDirectory() as tmp:
@@ -1042,6 +1086,99 @@ class RootfsAuditTests(unittest.TestCase):
             self.assertTrue(audit.inspect(root)[
                 "manual_hardware_observation_not_auto_approval"
             ])
+
+    def test_bluetooth_observation_report_review_guard_present(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.root(tmp)
+            self.assertTrue(audit.inspect(root)[
+                "bluetooth_observation_report_review_failclosed"
+            ])
+
+    def test_bluetooth_observation_report_review_safety_markers_are_required(self):
+        replacements = (
+            ('\nMAX_BLUETOOTH_REPORT_BYTES = 8 * 1024\n',
+             '\nMAX_BLUETOOTH_REPORT_BYTES = 8 * 1024 * 1024\n'),
+            ('\nMAX_BLUETOOTH_JSON_DEPTH = 8\n',
+             '\nMAX_BLUETOOTH_JSON_DEPTH = 8000\n'),
+            ('object_pairs_hook=_unique_bluetooth_json_object',
+             'object_pairs_hook=dict'),
+            ('parse_constant=_reject_bluetooth_json_number',
+             'parse_constant=float'),
+            ('parse_float=_reject_bluetooth_json_number',
+             'parse_float=float'),
+            ('type(left) is not type(right)', 'False'),
+            ('path.anchor != "/"', 'False'),
+            ('os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC',
+             'os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC'),
+            ('before.st_nlink != 1', 'before.st_nlink < 1'),
+            ('before.st_uid != os.geteuid()', 'False'),
+            ('stat.S_IMODE(before.st_mode) & 0o022',
+             'stat.S_IMODE(before.st_mode) & 0o000'),
+            ('os.stat(path.name, dir_fd=dirfd, follow_symlinks=False)',
+             'os.stat(path.name, dir_fd=dirfd, follow_symlinks=True)'),
+            ('if not _strict_json_equal(report, rebuilt):', 'if False:'),
+            ('source_sha == expected_source_sha',
+             'source_sha != expected_source_sha'),
+        )
+        for safe, unsafe in replacements:
+            with self.subTest(marker=safe):
+                with tempfile.TemporaryDirectory() as tmp:
+                    root = self.root(tmp)
+                    path = root / "opt/audiohub/src/audiohub/manual_acceptance.py"
+                    content = path.read_text()
+                    self.assertIn(safe, content)
+                    path.write_text(content.replace(safe, unsafe, 1))
+                    self.assertFalse(audit.inspect(root)[
+                        "bluetooth_observation_report_review_failclosed"
+                    ])
+
+    def test_bluetooth_observation_review_cannot_change_nonapproval_flags(self):
+        replacements = (
+            ('"report_authenticated": False', '"report_authenticated": True'),
+            ('"image_identity_authenticated": False',
+             '"image_identity_authenticated": True'),
+            ('"owner_authenticated": False', '"owner_authenticated": True'),
+            ('"wifi_owner_security": "unverified"',
+             '"wifi_owner_security": "verified"'),
+            ('"legal_redistribution_approved": False',
+             '"legal_redistribution_approved": True'),
+            ('"model_c_license_effective": False',
+             '"model_c_license_effective": True'),
+            ('"review_required": True', '"review_required": False'),
+            ('"audible_playback_verified": False',
+             '"audible_playback_verified": True'),
+            ('"dual_a2dp_verified": False', '"dual_a2dp_verified": True'),
+            ('"hardware_accepted": False', '"hardware_accepted": True'),
+            ('"release_ready": False', '"release_ready": True'),
+        )
+        summary_marker = "def _bluetooth_review_summary("
+        review_marker = "def review_bluetooth_observation("
+        for safe, unsafe in replacements:
+            with self.subTest(field=safe):
+                with tempfile.TemporaryDirectory() as tmp:
+                    root = self.root(tmp)
+                    path = root / "opt/audiohub/src/audiohub/manual_acceptance.py"
+                    before, remainder = path.read_text().split(summary_marker, 1)
+                    summary, after = remainder.split(review_marker, 1)
+                    self.assertIn(safe, summary)
+                    summary = summary.replace(safe, unsafe, 1)
+                    path.write_text(
+                        before + summary_marker + summary + review_marker + after
+                    )
+                    self.assertFalse(audit.inspect(root)[
+                        "bluetooth_observation_report_review_failclosed"
+                    ])
+
+    def test_bluetooth_observation_review_cannot_gain_write_or_network_code(self):
+        for unsafe in ("import socket", "os.O_WRONLY", "subprocess.run"):
+            with self.subTest(token=unsafe):
+                with tempfile.TemporaryDirectory() as tmp:
+                    root = self.root(tmp)
+                    path = root / "opt/audiohub/src/audiohub/manual_acceptance.py"
+                    path.write_text(path.read_text() + "\n" + unsafe + "\n")
+                    self.assertFalse(audit.inspect(root)[
+                        "bluetooth_observation_report_review_failclosed"
+                    ])
 
 
 
@@ -2404,7 +2541,11 @@ class RootfsAuditTests(unittest.TestCase):
 
     def test_valid_synthetic_rootfs_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertTrue(all(audit.inspect(self.root(tmp)).values()))
+            checks = audit.inspect(self.root(tmp))
+            self.assertTrue(
+                all(checks.values()),
+                sorted(name for name, passed in checks.items() if not passed),
+            )
 
     def test_absolute_systemd_symlink_resolves_inside_image(self):
         with tempfile.TemporaryDirectory() as tmp:

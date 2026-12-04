@@ -343,6 +343,15 @@ opens a network socket. Matching counts and affirmative human notes remain an
 unverified observation: audible playback, dual A2DP, hardware acceptance and
 release readiness are always false until independent physical review.
 
+Version 2 now attaches only the installed image's fixed source SHA, pi-gen SHA
+and CI run ID (or `unavailable`). A separate POSIX-only
+`--review-bluetooth-report ABSOLUTE_PATH [--expected-source-sha SHA40]` mode
+strictly reads an owner-controlled regular file of at most 8 KiB, rejects
+links, duplicate/extra JSON members and inconsistent phases, and recomputes a
+compact aggregate summary without returning phase data or identifiers. Exit 0
+means canonical input and, when requested, an exact source-SHA match—not an
+authenticated report, audible result, hardware pass or release approval.
+
 ## New no-network first-boot report viewer
 
 An independent five-language offline HTML viewer allows the operator

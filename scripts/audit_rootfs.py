@@ -310,8 +310,11 @@ def inspect(root: Path) -> dict[str, bool]:
                 '"persisted": False',
                 '"operator_observations": observations',
                 'MAX_INPUT_ATTEMPTS = 3',
-                'BLUETOOTH_SCHEMA = "rivanox-audiohub-bluetooth-reconnect-observation/1"',
-                'def observe_bluetooth(*, read_status, ask=input):',
+                'BLUETOOTH_SCHEMA = "rivanox-audiohub-bluetooth-reconnect-observation/2"',
+                'def observe_bluetooth(*, read_status, read_identity=None, ask=input):',
+                "def _strict_json_equal(left, right):",
+                "type(left) is not type(right)",
+                "not _strict_json_equal(phase, _bluetooth_phase_result(",
             )
         ) and all(
             token in bluetooth_builder for token in (
@@ -326,9 +329,75 @@ def inspect(root: Path) -> dict[str, bool]:
                 '"hardware_accepted": False',
                 '"release_ready": False',
             )
-        ) and 'import socket' not in manual and 'write_text(' not in manual
+        ) and not any(token in manual for token in (
+            'import socket', 'write_text(', 'write_bytes(', 'os.O_WRONLY',
+            'os.O_RDWR', 'os.O_CREAT', 'subprocess.',
+        ))
     except (OSError, ValueError):
         checks["manual_hardware_observation_not_auto_approval"] = False
+    # A copied Bluetooth observation is unauthenticated input. The installed
+    # reviewer may confirm only strict schema/arithmetic and exact build SHA;
+    # it must not follow links, write state, echo phases, or grant approval.
+    try:
+        manual = (source / "manual_acceptance.py").read_text()
+        review_start = manual.index("def _unique_bluetooth_json_object(")
+        review_end = manual.index(
+            "def _consistent_read_only_preflight(", review_start
+        )
+        review = manual[review_start:review_end]
+        checks["bluetooth_observation_report_review_failclosed"] = all(
+            marker in manual for marker in (
+                'BLUETOOTH_SCHEMA = "rivanox-audiohub-bluetooth-reconnect-observation/2"',
+                'BLUETOOTH_REVIEW_SCHEMA = "rivanox-audiohub-bluetooth-reconnect-review/1"',
+                '\nMAX_BLUETOOTH_REPORT_BYTES = 8 * 1024\n',
+                '\nMAX_BLUETOOTH_JSON_DEPTH = 8\n',
+                '\nMAX_BLUETOOTH_JSON_VALUES = 256\n',
+                "def _strict_json_equal(left, right):",
+                "type(left) is not type(right)",
+            )
+        ) and all(
+            marker in review for marker in (
+                "if key in result:",
+                "object_pairs_hook=_unique_bluetooth_json_object",
+                "parse_constant=_reject_bluetooth_json_number",
+                "parse_float=_reject_bluetooth_json_number",
+                'raw.decode("ascii")',
+                'if os.name != "posix" or not hasattr(os, "geteuid"):',
+                'path.anchor != "/"',
+                '".." in path.parts',
+                "os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC",
+                "os.open(component, directory_flags, dir_fd=dirfd)",
+                "os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC",
+                "not stat.S_ISREG(before.st_mode)",
+                "before.st_nlink != 1",
+                "before.st_uid != os.geteuid()",
+                "stat.S_IMODE(before.st_mode) & 0o022",
+                "os.stat(path.name, dir_fd=dirfd, follow_symlinks=False)",
+                "_file_identity(before) != _file_identity(after)",
+                "_file_identity(before) != _file_identity(entry)",
+                "len(raw) != before.st_size",
+                "rebuilt = build_bluetooth_observation(",
+                "if not _strict_json_equal(report, rebuilt):",
+                "source_sha == expected_source_sha",
+                '"canonical_report_valid": valid',
+                '"report_authenticated": False',
+                '"image_identity_authenticated": False',
+                '"owner_authenticated": False',
+                '"wifi_owner_security": "unverified"',
+                '"legal_redistribution_approved": False',
+                '"model_c_license_effective": False',
+                '"review_required": True',
+                '"audible_playback_verified": False',
+                '"dual_a2dp_verified": False',
+                '"hardware_accepted": False',
+                '"release_ready": False',
+            )
+        ) and not any(token in manual for token in (
+            'import socket', 'write_text(', 'write_bytes(', 'os.O_WRONLY',
+            'os.O_RDWR', 'os.O_CREAT', 'subprocess.',
+        ))
+    except (OSError, ValueError):
+        checks["bluetooth_observation_report_review_failclosed"] = False
     # A naked ready flag is insufficient to prompt an operator about
     # audible Pi4 hardware; demand coherent non-approving PipeWire results.
     try:

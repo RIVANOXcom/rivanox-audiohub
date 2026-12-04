@@ -65,6 +65,45 @@ condition and every human answer is affirmative, the report permanently sets
 produced. Independent reviewed Pi4/Edifier evidence, 2-Bluetooth-plus-LAN
 testing, owner security, endurance and release approval remain mandatory.
 
+The version-2 Bluetooth report also contains one fixed `image_identity`
+object. When the installed root-owned build identity is readable, it carries
+only the lowercase 40-character source SHA, pi-gen SHA and native CI run ID;
+otherwise its status is `unavailable`. These values bind the observation to
+the image metadata it read, but the console output is unsigned and mutable.
+They do not authenticate the SD card, report, operator or physical result.
+
+## Strict offline review of a copied Bluetooth observation
+
+If the final JSON object was separately copied from the console into a new
+private file, review that copy on the Pi or another trusted POSIX checkout.
+Do not redirect the interactive command's stdout directly: its prompts would
+contaminate the JSON. Keep the report owner-controlled, not group/world
+writable and below 8 KiB; the reviewer refuses relative paths, symlink path
+components, hardlinks, special files and changing files. Windows and other
+non-POSIX imports fail closed rather than weakening those checks.
+
+Use the source SHA from the independently SHA256-verified artifact manifest,
+not a value copied from the observation itself:
+
+```bash
+sudo -u audiohub env PYTHONPATH=/opt/audiohub/src /usr/bin/python3 -m audiohub.manual_acceptance --review-bluetooth-report /absolute/private/bluetooth-observation.json --expected-source-sha 0123456789abcdef0123456789abcdef01234567
+```
+
+The reader accepts only bounded ASCII JSON with unique keys, integer-only
+schema values, exact phase/runtime key sets and the current version-2 schema.
+It reconstructs all four phases and recomputes counts, counter deltas and
+summary flags. Extra fields, identifiers, inconsistent derived values,
+non-finite/floating-point numbers and a wrong or unavailable expected source
+SHA are rejected. Its output is a fixed compact summary without phase data,
+addresses, device names or arbitrary input.
+
+Exit code 0 means only that the copied report is canonical and, when supplied,
+its embedded source SHA equals the independently chosen expected SHA. The
+summary permanently states that the report and image identity are
+unauthenticated and that audible playback, dual A2DP, hardware acceptance and
+release readiness are false. Exit code 2 means invalid/unsafe input or a source
+mismatch; neither exit code replaces independent human review.
+
 ## PipeWire node recreation: supervisor reconnection handling (source code alpha)
 
 When a known, authorized Bluetooth sender disconnects and reconnects
